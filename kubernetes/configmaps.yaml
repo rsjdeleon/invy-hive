@@ -1,0 +1,58 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: invyhive
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mysql-secret
+  namespace: invyhive
+type: Opaque
+data:
+  # root:root (base64 encoded)
+  username: cm9vdA==
+  password: cm9vdA==
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: jwt-secret
+  namespace: invyhive
+type: Opaque
+data:
+  # mySecretKey12345mySecretKey12345mySecretKey12345 (base64 encoded)
+  secret: bXlTZWNyZXRLZXkxMjM0NW15U2VjcmV0S2V5MTIzNDVteVNlY3JldEtleTEyMzQ1
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: auth-service-config
+  namespace: invyhive
+data:
+  DB_HOST: mysql-auth
+  DB_PORT: "3306"
+  DB_NAME: authdb
+  KUBERNETES_ENABLED: "true"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: user-service-config
+  namespace: invyhive
+data:
+  DB_HOST: mysql-user
+  DB_PORT: "3306"
+  DB_NAME: userdb
+  AUTH_SERVICE_URL: http://auth-service:8081
+  KUBERNETES_ENABLED: "true"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-config
+  namespace: invyhive
+data:
+  AUTH_SERVICE_URL: http://auth-service:8081
+  USER_SERVICE_URL: http://user-service:8082
+  KUBERNETES_ENABLED: "true"

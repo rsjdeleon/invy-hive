@@ -1,0 +1,152 @@
+version: '3.8'
+
+services:
+  mysql-auth:
+    image: mysql:8.0
+    container_name: mysql-auth
+    environment:
+      MYSQL_DATABASE: authdb
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-auth-data:/var/lib/mysql
+    networks:
+      - invyhive-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mysql-user:
+    image: mysql:8.0
+    container_name: mysql-user
+    environment:
+      MYSQL_DATABASE: userdb
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql-user-data:/var/lib/mysql
+    networks:
+      - invyhive-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mysql-inventory:
+    image: mysql:8.0
+    container_name: mysql-inventory
+    environment:
+      MYSQL_DATABASE: inventory_db
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3308:3306"
+    volumes:
+      - mysql-inventory-data:/var/lib/mysql
+    networks:
+      - invyhive-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: auth-service/Dockerfile
+    container_name: auth-service
+    ports:
+      - "8081:8081"
+    environment:
+      DB_HOST: mysql-auth
+      DB_PORT: 3306
+      DB_NAME: authdb
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      JWT_SECRET: mySecretKey12345mySecretKey12345mySecretKey12345
+      KUBERNETES_ENABLED: "false"
+    depends_on:
+      mysql-auth:
+        condition: service_healthy
+    networks:
+      - invyhive-network
+    restart: unless-stopped
+
+  user-service:
+    build:
+      context: .
+      dockerfile: user-service/Dockerfile
+    container_name: user-service
+    ports:
+      - "8083:8083"
+    environment:
+      DB_HOST: mysql-user
+      DB_PORT: 3306
+      DB_NAME: userdb
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      JWT_SECRET: mySecretKey12345mySecretKey12345mySecretKey12345
+      AUTH_SERVICE_URL: http://auth-service:8081
+      KUBERNETES_ENABLED: "false"
+    depends_on:
+      mysql-user:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+    networks:
+      - invyhive-network
+    restart: unless-stopped
+
+  inventory-service:
+    build:
+      context: .
+      dockerfile: inventory-service/Dockerfile
+    container_name: inventory-service
+    ports:
+      - "8082:8082"
+    environment:
+      MYSQL_HOST: mysql-inventory
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+      KUBERNETES_ENABLED: "false"
+    depends_on:
+      mysql-inventory:
+        condition: service_healthy
+    networks:
+      - invyhive-network
+    restart: unless-stopped
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    container_name: api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      JWT_SECRET: mySecretKey12345mySecretKey12345mySecretKey12345
+      AUTH_SERVICE_URL: http://auth-service:8081
+      USER_SERVICE_URL: http://user-service:8083
+      INVENTORY_SERVICE_URL: http://inventory-service:8082
+      KUBERNETES_ENABLED: "false"
+    depends_on:
+      - auth-service
+      - user-service
+      - inventory-service
+    networks:
+      - invyhive-network
+    restart: unless-stopped
+
+volumes:
+  mysql-inventory-data:
+  mysql-auth-data:
+  mysql-user-data:
+
+networks:
+  invyhive-network:
+    driver: bridge
